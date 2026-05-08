@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RoadCraft Save Editor</title>
+  <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+  <style>
+    :root {
+      --bg: #FFFFFF;
+      --text: #000000;
+      --muted: #58595B;
+      --line: #d6d6d6;
+      --panel-2: #f1f1f1;
+      --warn-bg: #fff5f6;
+      --accent: #EB0A1E;
+      --accent-dark: #b80717;
+      --shadow: 0 1px 1px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.08);
+      --radius: 8px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.45; }
+    main { width: min(920px, calc(100vw - 56px)); margin: 24px auto 42px; }
+    h1 { font-size: clamp(36px, 5vw, 52px); margin: 0 0 26px; line-height: 1.05; letter-spacing: -.03em; }
+    h2 { margin: 28px 0 18px; font-size: 30px; line-height: 1.15; letter-spacing: -.02em; }
+    h3 { margin: 22px 0 14px; font-size: 24px; line-height: 1.1; }
+    hr { border: 0; border-top: 1px solid var(--line); margin: 58px 0 44px; }
+    .warning { background: var(--warn-bg); color: var(--text); padding: 22px 20px; border-radius: var(--radius); border-left: 6px solid var(--accent); font-size: 16px; margin-bottom: 30px; }
+    label, .field-label { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--text); font-size: 14px; }
+    .help { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border: 2px solid var(--muted); border-radius: 50%; color: var(--muted); font-size: 12px; cursor: help; }
+    .upload-wrap { margin-bottom: 26px; }
+    .save-path-note { margin: -2px 0 12px; font-size: 13px; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; color: var(--text); }
+    .upload-box { min-height: 78px; border-radius: var(--radius); background: var(--panel-2); display: flex; align-items: center; padding: 14px 18px; gap: 14px; border: 1px solid transparent; }
+    .upload-box.dragging { border-color: var(--accent); background: #fff5f6; }
+    input[type="file"] { display: none; }
+    .file-pill { display: inline-flex; align-items: center; gap: 10px; background: #fff; border-radius: 8px; padding: 9px 10px; min-width: 190px; box-shadow: var(--shadow); }
+    .file-icon { width: 34px; height: 34px; border-radius: 6px; background: #000; color: #fff; display: grid; place-items: center; flex: 0 0 auto; }
+    .file-name { font-weight: 600; line-height: 1.1; }
+    .file-size { color: var(--muted); font-size: 12px; margin-top: 3px; }
+    .remove-file { border: 0; background: var(--muted); color: #fff; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; cursor: pointer; margin-left: auto; }
+    .open-file-btn, .btn { border: 1px solid var(--line); background: #fff; border-radius: var(--radius); padding: 13px 18px; font-size: 16px; cursor: pointer; color: var(--text); box-shadow: var(--shadow); }
+    .open-file-btn, .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; }
+    .open-file-btn:hover, .btn.primary:hover:not(:disabled) { background: var(--accent-dark); border-color: var(--accent-dark); }
+    .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 88px; }
+    .input-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 18px; }
+    .number-box, .text-box { background: var(--panel-2); border-radius: var(--radius); border: 1px solid transparent; height: 48px; display: flex; align-items: center; overflow: hidden; }
+    .number-box:focus-within, .text-box:focus-within { border-color: var(--accent); background: #fff; }
+    .number-box input, .text-box input { width: 100%; height: 100%; border: 0; outline: 0; background: transparent; padding: 0 16px; font-size: 16px; color: var(--text); }
+    .number-box button { border: 0; background: transparent; color: var(--text); width: 36px; height: 100%; font-size: 18px; font-weight: 700; cursor: pointer; }
+    .number-box button:hover { color: var(--accent); }
+    .status-dot { width: 13px; height: 13px; background: var(--accent); border-radius: 50%; display: inline-block; }
+    .field.full { grid-column: 1 / -1; max-width: 770px; }
+    .checks { margin: 16px 0 6px; display: grid; gap: 12px; }
+    .check-row { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+    input[type="checkbox"] { appearance: none; width: 18px; height: 18px; border: 1px solid #cfd4dc; border-radius: 4px; background: #fff; display: inline-grid; place-content: center; cursor: pointer; }
+    input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+    input[type="checkbox"]:checked::before { content: "✓"; color: #fff; font-size: 14px; font-weight: 800; }
+    details { border: 1px solid var(--line); border-radius: var(--radius); margin-top: 22px; overflow: hidden; }
+    summary { padding: 12px 18px; background: #fafafa; cursor: pointer; font-size: 16px; list-style: none; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); }
+    details:not([open]) summary { border-bottom: 0; }
+    .details-body { padding: 26px 20px 38px; }
+    .hard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 36px 82px; }
+    .toggle-list { display: grid; gap: 18px; margin-top: 12px; }
+    .switch-row { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+    .switch input { display: none; }
+    .slider-switch { width: 34px; height: 18px; background: #d1d5db; border-radius: 999px; position: relative; display: inline-block; }
+    .slider-switch::after { content: ""; width: 14px; height: 14px; background: #fff; border-radius: 50%; position: absolute; top: 2px; left: 2px; transition: left .15s ease; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+    .switch input:checked + .slider-switch { background: var(--accent); }
+    .switch input:checked + .slider-switch::after { left: 18px; }
+    .range-field { margin-bottom: 28px; }
+    .range-field label { margin-bottom: 4px; display: block; }
+    .range-value { color: var(--accent); font-size: 13px; margin-bottom: 2px; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .map-resources { display: grid; gap: 18px; margin-top: 18px; }
+    .map-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; background: #fff; box-shadow: var(--shadow); }
+    .map-card h3 { margin: 0 0 14px; font-size: 20px; }
+    .map-resource-grid { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 14px; }
+    .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; }
+    .message { margin-top: 14px; padding: 12px 14px; border-radius: var(--radius); display: none; white-space: pre-wrap; }
+    .message.show { display: block; }
+    .message.error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .message.ok { background: #fff5f6; color: #000; border: 1px solid var(--accent); }
+    textarea { width: 100%; min-height: 280px; resize: vertical; border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 13px; line-height: 1.5; background: #fcfcfd; color: var(--text); }
+    .muted { color: var(--muted); }
+    @media (max-width: 760px) {
+      main { width: min(100vw - 28px, 920px); margin-top: 18px; }
+      .grid-2, .hard-grid { grid-template-columns: 1fr; gap: 18px; }
+      .map-resource-grid { grid-template-columns: 1fr 1fr; }
+      .field.full { max-width: none; }
+      h1 { font-size: 38px; }
+      h2 { font-size: 26px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>RoadCraft Save Editor</h1>
+    <div class="warning">BACK UP YOUR SAVES FIRST!!! This tool is unofficial, unsupported, and save editing can break your game progress.</div>
+    <hr />
+
+    <section class="upload-wrap">
+      <label for="fileInput">Upload your CompleteSave file: <span class="help" title="Choose the RoadCraft CompleteSave file.">?</span></label>
+      <p class="muted save-path-note">To find your RoadCraft save game files on a Windows PC, open the AppData folder and navigate to: <code>C:\Users\[YourUsername]\AppData\Local\Saber\RoadCraftGame\storage\steam\user[YourSteamID]\Main</code></p>
+      <div id="dropZone" class="upload-box">
+        <div id="filePill" class="file-pill" hidden>
+          <div class="file-icon" aria-hidden="true">▯</div>
+          <div>
+            <div id="fileName" class="file-name">CompleteSave</div>
+            <div id="fileSize" class="file-size">0 KB</div>
+          </div>
+          <button id="removeFile" class="remove-file" title="Remove file" type="button">×</button>
+        </div>
+        <button id="pickFile" class="open-file-btn" type="button">Open File</button>
+        <input id="fileInput" type="file" />
+      </div>
+    </section>
+
+    <section>
+      <h2>Quick Edits</h2>
+      <div class="grid-2">
+        <div class="field">
+          <div class="field-label">Experience Points <span class="muted" id="xpMaxLabel"></span></div>
+          <div class="input-row"><div class="number-box"><input id="xp" type="number" step="1"><button type="button" data-step="xp" data-delta="-1">−</button><button type="button" data-step="xp" data-delta="1">+</button></div><span class="status-dot" id="xpDot" hidden></span></div>
+        </div>
+        <div class="field">
+          <div class="field-label">Cash</div>
+          <div class="input-row"><div class="number-box"><input id="money" type="number" step="1"><button type="button" data-step="money" data-delta="-1">−</button><button type="button" data-step="money" data-delta="1">+</button></div><span class="status-dot" id="moneyDot" hidden></span></div>
+        </div>
+        <div class="field full">
+          <div class="field-label">Company Name</div>
+          <div class="input-row"><div class="text-box"><input id="companyName" type="text"></div><span class="status-dot" id="companyDot" hidden></span></div>
+        </div>
+      </div>
+      <div class="checks">
+        <label class="check-row"><input id="unlockLevels" type="checkbox"> Unlock All Levels</label>
+        <label class="check-row"><input id="unlockTrucks" type="checkbox"> Unlock All Trucks</label>
+        <label class="check-row"><input id="removeRusty" type="checkbox"> Remove Rusty Trucks from Garage</label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Map Resources <span class="muted">(edit each map independently)</span></h2>
+      <p class="muted">RoadCraft stores FOB resources per map in <code>fobsResources</code>. These fields edit resource slots 4–7: Logs, Steel Beams, Concrete, and Steel Pipes.</p>
+      <div id="mapResources" class="map-resources"></div>
+    </section>
+
+    <details open>
+      <summary>Hard Mode Settings</summary>
+      <div class="details-body">
+        <h3>Hard Mode Tuning</h3>
+        <div class="hard-grid">
+          <div>
+            <h4>On/Off Toggles</h4>
+            <div class="toggle-list">
+              <label class="switch-row"><span class="switch"><input id="fuelConsumption" type="checkbox"><span class="slider-switch"></span></span> Fuel Consumption</label>
+              <label class="switch-row"><span class="switch"><input id="terrainDeformation" type="checkbox"><span class="slider-switch"></span></span> Terrain Deformation</label>
+              <label class="switch-row"><span class="switch"><input id="realisticConvoys" type="checkbox"><span class="slider-switch"></span></span> Realistic Convoys</label>
+              <label class="switch-row"><span class="switch"><input id="manualGearbox" type="checkbox"><span class="slider-switch"></span></span> Manual Gearbox</label>
+            </div>
+          </div>
+          <div>
+            <h4>Difficulty Tiers <span class="muted">(lower = easier)</span></h4>
+            <div id="ranges"></div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <section class="advanced">
+      <details>
+        <summary>Advanced JSON Editor</summary>
+        <div class="details-body">
+          <p class="muted">This is the decoded JSON payload. Invalid JSON will block saving.</p>
+          <textarea id="jsonText" spellcheck="false"></textarea>
+        </div>
+      </details>
+    </section>
+
+    <div class="actions">
+      <button id="saveBtn" class="btn primary" type="button" disabled>Save Changes to New File</button>
+      <button id="downloadJsonBtn" class="btn" type="button" disabled>Download Decoded JSON</button>
+      <button id="resetBtn" class="btn" type="button" disabled>Reset from Uploaded File</button>
+    </div>
+    <div id="message" class="message"></div>
+  </main>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+
+  let originalBytes = null;
+  let originalName = 'CompleteSave';
+  let headerBytes = null;
+  let saveData = null;
+  let originalSaveData = null;
+
+  const roadcraftMaps = [
+    'rb_map_01_storm_preparation',
+    'rb_map_05_dam_break',
+    'rb_map_07_rail_failure',
+    'rb_map_04_salt_mines',
+    'rb_map_02_storm_aftermath',
+    'rb_map_10_geothermal',
+    'rb_map_12_autumn_finds',
+    'rb_map_06_sinkholes',
+    'rb_map_03_incommunicado',
+    'rb_map_08_contamination',
+    'rb_map_09_sand_storm'
+  ];
+
+  const resourceSlots = [
+    ['logs', 'Logs', 4],
+    ['steelBeams', 'Steel Beams', 5],
+    ['concrete', 'Concrete', 6],
+    ['steelPipes', 'Steel Pipes', 7]
+  ];
+
+  const hardRanges = [
+    ['fuelCost', 'Fuel Cost', 'fuelCost', 1, 3],
+    ['quarryZone', 'Quarry Zone', 'quarryZones', 1, 4],
+    ['bridgeCost', 'Bridge Cost', 'bridges', 1, 3],
+    ['vehicleCost', 'Vehicle Cost', 'vehicleCost', 1, 4],
+    ['economyModifiers', 'Economy Modifiers (Objective Reward)', 'objectiveReward', 1, 3],
+    ['recoveryRules', 'Recovery Rules', 'recovery', 1, 5]
+  ];
+
+  const hardToggles = [
+    ['fuelConsumption', 'Fuel Consumption', 'fuel'],
+    ['terrainDeformation', 'Terrain Deformation', 'convoyTerrainDeformationEnable'],
+    ['realisticConvoys', 'Realistic Convoys', 'realisticConvoys'],
+    ['manualGearbox', 'Manual Gearbox', 'manualGearbox']
+  ];
+
+  function showMessage(text, type = 'ok') {
+    const el = $('message');
+    el.textContent = text;
+    el.className = 'message show ' + type;
+  }
+
+  window.addEventListener('error', e => showMessage('Script error: ' + (e.message || 'Unknown error'), 'error'));
+  window.addEventListener('unhandledrejection', e => showMessage('Script error: ' + ((e.reason && e.reason.message) || e.reason || 'Unknown promise error'), 'error'));
+
+  function clearMessage() { $('message').className = 'message'; $('message').textContent = ''; }
+  function toInt(v) { const n = Number(v); return Number.isFinite(n) ? Math.trunc(n) : 0; }
+  function formatBytes(bytes) { return bytes < 1024 ? bytes + ' B' : bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB'; }
+
+  async function inflateZlib(bytes) {
+    if (window.pako && typeof window.pako.inflate === 'function') return window.pako.inflate(bytes);
+    throw new Error('The zlib library did not load. Open this HTML while online in Chrome or Edge, or let me build a fully bundled no-CDN version.');
+  }
+
+  async function deflateZlib(bytes) {
+    if (window.pako && typeof window.pako.deflate === 'function') return window.pako.deflate(bytes, { level: 6 });
+    throw new Error('The zlib library did not load. Open this HTML while online in Chrome or Edge, or let me build a fully bundled no-CDN version.');
+  }
+
+  async function findZlibOffset(bytes) {
+    for (let i = 0; i < bytes.length - 2; i++) {
+      if (bytes[i] === 0x78 && [0x01, 0x5e, 0x9c, 0xda].includes(bytes[i + 1])) {
+        try {
+          const text = dec.decode(await inflateZlib(bytes.slice(i)));
+          JSON.parse(text);
+          return i;
+        } catch (_) {}
+      }
+    }
+    return -1;
+  }
+
+  function root() {
+    if (!saveData) return null;
+    if (saveData.SslValue && typeof saveData.SslValue === 'object') return saveData.SslValue;
+    if (saveData.saveObject && typeof saveData.saveObject === 'object') return saveData.saveObject;
+    if (saveData.SaveObject && typeof saveData.SaveObject === 'object') return saveData.SaveObject;
+    return saveData;
+  }
+
+  function getPath(obj, paths, fallback) {
+    for (const path of paths) {
+      let cur = obj, ok = true;
+      for (const key of path.split('.')) {
+        if (cur && Object.prototype.hasOwnProperty.call(cur, key)) cur = cur[key];
+        else { ok = false; break; }
+      }
+      if (ok) return cur;
+    }
+    return fallback;
+  }
+
+  function setPath(obj, paths, value) {
+    for (const path of paths) {
+      const keys = path.split('.');
+      let cur = obj, ok = true;
+      for (let i = 0; i < keys.length - 1; i++) {
+        if (cur && Object.prototype.hasOwnProperty.call(cur, keys[i])) cur = cur[keys[i]];
+        else { ok = false; break; }
+      }
+      if (ok && cur && Object.prototype.hasOwnProperty.call(cur, keys[keys.length - 1])) {
+        cur[keys[keys.length - 1]] = value;
+        return;
+      }
+    }
+    obj[paths[0].split('.').pop()] = value;
+  }
+
+  function fobsResources() {
+    const r = root();
+    if (!r.fobsResources || typeof r.fobsResources !== 'object') r.fobsResources = {};
+    return r.fobsResources;
+  }
+
+  function ensureMapResources(mapKey) {
+    const maps = fobsResources();
+    if (!maps[mapKey] || typeof maps[mapKey] !== 'object') maps[mapKey] = {};
+    if (!Array.isArray(maps[mapKey].resources)) maps[mapKey].resources = [];
+    while (maps[mapKey].resources.length <= 7) maps[mapKey].resources.push(0);
+    return maps[mapKey].resources;
+  }
+
+  function formatMapName(mapKey) {
+    return mapKey.replace(/^rb_map_/, '').replace(/^\d+_/, '').split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  }
+
+  function renderMapResources() {
+    const wrap = $('mapResources');
+    if (!saveData) { wrap.innerHTML = ''; return; }
+    wrap.innerHTML = '';
+    for (const mapKey of roadcraftMaps) {
+      const resources = ensureMapResources(mapKey);
+      const card = document.createElement('div');
+      card.className = 'map-card';
+      const fields = resourceSlots.map(([id, label, index]) =>
+        `<div class="field"><div class="field-label">${label}</div><div class="number-box">
+          <input class="map-resource-input" type="number" step="1" value="${Number(resources[index] || 0)}" data-map="${mapKey}" data-index="${index}">
+          <button type="button" class="map-step" data-map="${mapKey}" data-index="${index}" data-delta="-1">−</button>
+          <button type="button" class="map-step" data-map="${mapKey}" data-index="${index}" data-delta="1">+</button>
+        </div></div>`).join('');
+      card.innerHTML = `<h3>${formatMapName(mapKey)} <span class="muted">${mapKey}</span></h3><div class="map-resource-grid">${fields}</div>`;
+      wrap.appendChild(card);
+    }
+
+    wrap.querySelectorAll('.map-resource-input').forEach(input => {
+      input.addEventListener('input', () => updateMapResource(input.dataset.map, Number(input.dataset.index), toInt(input.value)));
+    });
+    wrap.querySelectorAll('.map-step').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const input = wrap.querySelector(`.map-resource-input[data-map="${btn.dataset.map}"][data-index="${btn.dataset.index}"]`);
+        input.value = toInt(input.value) + Number(btn.dataset.delta);
+        updateMapResource(btn.dataset.map, Number(btn.dataset.index), toInt(input.value));
+      });
+    });
+  }
+
+  function updateMapResource(mapKey, index, value) {
+    ensureMapResources(mapKey)[index] = value;
+    syncJsonText();
+  }
+
+  function hardOptions() {
+    const r = root();
+    if (!r.hardmodeOptions || typeof r.hardmodeOptions !== 'object') r.hardmodeOptions = {};
+    return r.hardmodeOptions;
+  }
+
+  function renderRanges() {
+    const wrap = $('ranges');
+    wrap.innerHTML = '';
+    for (const [id, label, saveKey, min, max] of hardRanges) {
+      const field = document.createElement('div');
+      field.className = 'range-field';
+      field.innerHTML = `<label for="${id}">${label}</label><div class="range-value" id="${id}Val">${min}</div><input id="${id}" type="range" min="${min}" max="${max}" step="1" value="${min}">`;
+      wrap.appendChild(field);
+    }
+  }
+
+  function populateForm() {
+    const r = root();
+    $('xp').value = Number(getPath(r, ['xp','experience','experiencePoints'], 0));
+    $('money').value = Number(getPath(r, ['money','cash','balance'], 0));
+    $('companyName').value = getPath(r, ['companyName','company.name','name'], '');
+
+    hardToggles.forEach(([id, label, key]) => { $(id).checked = Boolean(hardOptions()[key]); });
+    hardRanges.forEach(([id, label, key, min, max]) => {
+      const val = Number(hardOptions()[key] ?? min);
+      $(id).value = Math.max(min, Math.min(max, Number.isFinite(val) ? val : min));
+      $(id + 'Val').textContent = $(id).value;
+    });
+
+    ['xpDot','moneyDot','companyDot'].forEach(id => $(id).hidden = false);
+    renderMapResources();
+    syncJsonText();
+  }
+
+  function syncFormToData() {
+    if (!saveData) return;
+    const r = root();
+    setPath(r, ['xp','experience','experiencePoints'], toInt($('xp').value));
+    setPath(r, ['money','cash','balance'], toInt($('money').value));
+    setPath(r, ['companyName','company.name','name'], $('companyName').value);
+
+    hardToggles.forEach(([id, label, key]) => { hardOptions()[key] = $(id).checked; });
+    hardRanges.forEach(([id, label, key, min, max]) => {
+      const value = Math.max(min, Math.min(max, toInt($(id).value)));
+      $(id).value = value;
+      $(id + 'Val').textContent = value;
+      hardOptions()[key] = value;
+    });
+
+    if ($('unlockLevels').checked) unlockAllLevels();
+    if ($('unlockTrucks').checked) unlockAllTrucks();
+    if ($('removeRusty').checked) removeRustyTrucks();
+    syncJsonText();
+  }
+
+  function syncJsonText() { $('jsonText').value = JSON.stringify(saveData, null, 2); }
+
+  function collectStrings(obj, matcher, out = new Set()) {
+    if (!obj || typeof obj !== 'object') return out;
+    if (Array.isArray(obj)) { obj.forEach(v => collectStrings(v, matcher, out)); return out; }
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v === 'string' && matcher.test(v)) out.add(v);
+      if (matcher.test(k)) out.add(k);
+      if (typeof v === 'object') collectStrings(v, matcher, out);
+    }
+    return out;
+  }
+
+  function unlockAllLevels() {
+    const r = root();
+    const levels = Array.from(collectStrings(r, /level|map|region|contract|objective/i));
+    ['unlockedLevels','completedLevels'].forEach(key => {
+      if (!Array.isArray(r[key])) r[key] = [];
+      levels.forEach(x => { if (!r[key].includes(x)) r[key].push(x); });
+    });
+  }
+
+  function unlockAllTrucks() {
+    const r = root();
+    const trucks = Array.from(collectStrings(r, /truck|vehicle|car/i));
+    if (!Array.isArray(r.unlockedTrucks)) r.unlockedTrucks = [];
+    trucks.forEach(x => { if (!r.unlockedTrucks.includes(x)) r.unlockedTrucks.push(x); });
+  }
+
+  function removeRustyTrucks() {
+    const r = root();
+    ['trucks','storedTrucks','garageTrucks'].forEach(key => {
+      if (Array.isArray(r[key])) r[key] = r[key].filter(t => !/rust|old|damaged|junk/i.test(JSON.stringify(t)));
+    });
+  }
+
+  async function loadFile(file) {
+    showMessage('Reading ' + file.name + '...', 'ok');
+    originalName = file.name || 'CompleteSave';
+    originalBytes = new Uint8Array(await file.arrayBuffer());
+    if (originalBytes.length < 8) throw new Error('This file is too small to be a RoadCraft save.');
+    if (dec.decode(originalBytes.slice(0, 4)) !== 'SSF1') throw new Error('This does not look like an SSF1 RoadCraft save. First 4 bytes are not SSF1.');
+
+    showMessage('Finding compressed save payload...', 'ok');
+    const zlibOffset = await findZlibOffset(originalBytes);
+    if (zlibOffset < 0) throw new Error('Could not locate a zlib-compressed JSON payload in this file.');
+
+    headerBytes = originalBytes.slice(0, zlibOffset);
+
+    showMessage('Decompressing save payload...', 'ok');
+    const jsonText = dec.decode(await inflateZlib(originalBytes.slice(zlibOffset)));
+
+    showMessage('Parsing decoded JSON...', 'ok');
+    saveData = JSON.parse(jsonText);
+    originalSaveData = JSON.parse(JSON.stringify(saveData));
+
+    $('filePill').hidden = false;
+    $('fileName').textContent = originalName;
+    $('fileSize').textContent = formatBytes(file.size);
+    $('saveBtn').disabled = false;
+    $('downloadJsonBtn').disabled = false;
+    $('resetBtn').disabled = false;
+
+    populateForm();
+    showMessage('Save decoded successfully. Make changes, then save a new file.', 'ok');
+  }
+
+  async function makeSaveBytes() {
+    try { saveData = JSON.parse($('jsonText').value); } catch (_) {}
+    syncFormToData();
+    const compressed = await deflateZlib(enc.encode(JSON.stringify(saveData)));
+    const out = new Uint8Array(headerBytes.length + compressed.length);
+    out.set(headerBytes, 0);
+    out.set(compressed, headerBytes.length);
+    return out;
+  }
+
+  function downloadBytes(bytes, name, type = 'application/octet-stream') {
+    const blob = new Blob([bytes], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function wireEvents() {
+    $('pickFile').addEventListener('click', e => { e.preventDefault(); $('fileInput').click(); });
+    $('dropZone').addEventListener('click', e => { if (!e.target.closest('button')) $('fileInput').click(); });
+    $('fileInput').addEventListener('change', async e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try { await loadFile(file); }
+      catch (err) { console.error(err); showMessage(err.message || String(err), 'error'); }
+      finally { e.target.value = ''; }
+    });
+    $('removeFile').addEventListener('click', e => { e.stopPropagation(); location.reload(); });
+
+    const dz = $('dropZone');
+    ['dragenter','dragover'].forEach(evt => dz.addEventListener(evt, e => { e.preventDefault(); dz.classList.add('dragging'); }));
+    ['dragleave','drop'].forEach(evt => dz.addEventListener(evt, e => { e.preventDefault(); dz.classList.remove('dragging'); }));
+    dz.addEventListener('drop', async e => {
+      const file = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!file) return;
+      try { await loadFile(file); }
+      catch (err) { console.error(err); showMessage(err.message || String(err), 'error'); }
+    });
+
+    document.querySelectorAll('[data-step]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const input = $(btn.dataset.step);
+        input.value = toInt(input.value) + Number(btn.dataset.delta);
+        syncFormToData();
+      });
+    });
+
+    ['xp','money','companyName','unlockLevels','unlockTrucks','removeRusty', ...hardToggles.map(x => x[0]), ...hardRanges.map(x => x[0])].forEach(id => {
+      $(id).addEventListener('input', () => { if (saveData) syncFormToData(); });
+      $(id).addEventListener('change', () => { if (saveData) syncFormToData(); });
+    });
+
+    $('jsonText').addEventListener('blur', () => {
+      if (!saveData || !$('jsonText').value.trim()) return;
+      try { saveData = JSON.parse($('jsonText').value); populateForm(); clearMessage(); }
+      catch (err) { showMessage('Advanced JSON is invalid: ' + err.message, 'error'); }
+    });
+
+    $('saveBtn').addEventListener('click', async () => {
+      try {
+        const bytes = await makeSaveBytes();
+        downloadBytes(bytes, originalName.replace(/(\.\w+)?$/, '.edited$1') || 'CompleteSave.edited');
+        showMessage('Edited save generated. Keep your original backup until the game confirms the edited save loads correctly.', 'ok');
+      } catch (err) { showMessage('Could not save: ' + err.message, 'error'); }
+    });
+
+    $('downloadJsonBtn').addEventListener('click', () => {
+      try {
+        syncFormToData();
+        downloadBytes(enc.encode(JSON.stringify(saveData, null, 2)), originalName + '.decoded.json', 'application/json');
+      } catch (err) { showMessage('Could not export JSON: ' + err.message, 'error'); }
+    });
+
+    $('resetBtn').addEventListener('click', () => {
+      if (!originalSaveData) return;
+      saveData = JSON.parse(JSON.stringify(originalSaveData));
+      $('unlockLevels').checked = false;
+      $('unlockTrucks').checked = false;
+      $('removeRusty').checked = false;
+      populateForm();
+      showMessage('Reset to uploaded save values.', 'ok');
+    });
+  }
+
+  renderRanges();
+  $('filePill').hidden = true;
+  $('saveBtn').disabled = true;
+  $('downloadJsonBtn').disabled = true;
+  $('resetBtn').disabled = true;
+  wireEvents();
+})();
+</script>
+</body>
+</html>
